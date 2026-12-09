@@ -1,0 +1,29 @@
+# dependencies / build
+node_modules/
+dist/
+coverage/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# logs, env, secrets
+*.log
+.env
+.env.*
+*.pem
+*.key
+
+# Claude Code / AI tooling (local only)
+.claude/
+CLAUDE.md
+.mcp.json
+
+# Local-only notes and scratch (never commit)
+PROGRESS.md
+NOTES.md
+TODO.local.md
+scratch/
+tmp/

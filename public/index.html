@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Code → CPU Live</title>
+<meta name="description" content="Watch your code travel from source to CPU: lexer, parser, real bytecode/assembly, OS, hardware counters.">
+<link rel="icon" href="/favicon.svg">
+<style>
+:root{
+  --bg:#070b12; --panel:#0d141f; --panel2:#101a28; --line:#1c2a3d; --txt:#d6e2f2; --dim:#6f86a3;
+  --cyan:#4fd8ff; --mag:#ff5ca8; --grn:#5dffa0; --amb:#ffc857; --vio:#a78bfa; --red:#ff6b6b;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--txt);font:13px/1.4 var(--mono);overflow:hidden}
+body{display:grid;grid-template-rows:auto 1fr;background:radial-gradient(1200px 600px at 80% -10%,#10223a55,transparent),var(--bg)}
+header{display:flex;align-items:center;gap:10px;padding:7px 14px;border-bottom:1px solid var(--line);background:#0a111b;flex-wrap:wrap}
+.logo{font-weight:700;letter-spacing:.5px}.logo b{color:var(--cyan)}.logo i{color:var(--mag);font-style:normal}
+.live{display:flex;align-items:center;gap:6px;color:var(--grn);font-size:11px}
+.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--grn);box-shadow:0 0 10px var(--grn);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.25;transform:scale(.7)}}
+.sp{flex:1}
+select,button,.chk{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--cyan)}button:disabled{opacity:.4;cursor:default}
+button:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+button.run{background:linear-gradient(90deg,#0aa7d6,#7c4dff);border:0;color:#fff;font-weight:700;padding:6px 18px;box-shadow:0 0 18px #4fd8ff55}
+button.run:disabled{opacity:.6;cursor:wait}
+.chk{display:flex;gap:6px;align-items:center;cursor:pointer;font-size:12px}.chk input{accent-color:var(--cyan)}
+.speed{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:11px}
+input[type=range]{accent-color:var(--cyan);width:80px}
+.mode{font-size:11px;padding:2px 9px;border-radius:99px;border:1px solid var(--amb);color:var(--amb);cursor:help}
+.mode.safe{border-color:var(--grn);color:var(--grn)}
+main{display:grid;grid-template-columns:minmax(360px,35%) 1fr;gap:10px;padding:10px;min-height:0}
+.left{display:grid;grid-template-rows:minmax(0,1.05fr) minmax(0,1fr);gap:10px;min-height:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:0;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.ph{display:flex;align-items:center;gap:8px;padding:7px 11px;border-bottom:1px solid var(--line);font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:1px}
+.ph .badge{margin-left:auto}
+.badge{font-size:11px;text-transform:none;letter-spacing:0;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--cyan);background:#0a1624}
+.badge.real{color:var(--grn)}.badge.ill{color:var(--amb)}
+.tabs{display:flex;gap:4px}.tabs button{padding:3px 12px;border-radius:99px;font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--dim)}
+.tabs button.on{color:var(--txt);border-color:var(--cyan);background:#0a1c2e}
+.ed{position:relative;flex:1;min-height:0;display:flex}
+.gut{width:40px;overflow:hidden;background:#0a111b;color:#3f5470;text-align:right;padding:10px 8px 10px 0;line-height:20px;white-space:pre;user-select:none;font-size:12px}
+.code{position:relative;flex:1;min-width:0}
+.code textarea{position:absolute;inset:0;width:100%;height:100%;background:transparent;color:#e8f1ff;border:0;outline:0;resize:none;padding:10px;font:12px/20px var(--mono);white-space:pre;overflow:auto;tab-size:4;z-index:2;caret-color:var(--cyan)}
+.hl{position:absolute;left:0;right:0;height:20px;background:linear-gradient(90deg,#4fd8ff33,#4fd8ff0a);border-left:2px solid var(--cyan);z-index:1;transition:top .12s;opacity:0}
+.hl.on{opacity:1}.hl.scan{background:linear-gradient(90deg,#ff5ca844,#ff5ca80a);border-color:var(--mag)}
+.mx{padding:8px;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:min-content;gap:8px;overflow:auto;flex:1;min-height:0}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px}
+.card h4{font-size:10px;color:var(--dim);font-weight:500;text-transform:uppercase;letter-spacing:1px;display:flex;justify-content:space-between;margin-bottom:4px}
+.card h4 b{color:var(--txt);font-size:12px}
+canvas{width:100%;height:52px;display:block}
+.wide{grid-column:1/-1}
+.cores{display:flex;gap:3px;align-items:flex-end;height:40px}
+.cores i{flex:1;background:linear-gradient(0deg,var(--vio),var(--cyan));border-radius:2px 2px 0 0;min-height:2px;transition:height .35s;opacity:.9}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tile{background:#0a1320;border:1px solid var(--line);border-radius:6px;padding:5px 7px}
+.tile small{display:block;color:var(--dim);font-size:9px;text-transform:uppercase;letter-spacing:.8px}
+.tile b{font-size:13px;color:var(--cyan)}.tile.flash b{animation:fl .6s}
+@keyframes fl{from{color:#fff;text-shadow:0 0 12px #fff}}
+.bar{height:8px;background:#0a1320;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--grn),var(--amb));transition:width .4s}
+.gauges{display:flex;gap:10px;align-items:center}
+.ring{--p:0;--c:var(--cyan);width:62px;height:62px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),#14202f 0);display:grid;place-items:center;flex:none}
+.ring span{width:48px;height:48px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font-size:12px;font-weight:700}
+.legend{display:flex;gap:10px;font-size:10px;color:var(--dim)}.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+.right{display:flex;flex-direction:column;min-height:0}
+.caption{display:none;padding:8px 14px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,#0b1e33,#0d141f);font-size:12.5px;line-height:1.5;color:#cfe3ff;min-height:52px}
+.caption.on{display:block}.caption b{color:var(--c,var(--cyan))}.caption>b:first-child{margin-right:6px}
+.flow,.histv{flex:1;overflow:auto;padding:10px 14px 24px;scroll-behavior:smooth;position:relative}
+.histv{display:none}.histv.on{display:block}.flow.off{display:none}
+.stage{position:relative;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;transition:border-color .3s,box-shadow .3s,opacity .3s;opacity:.45}
+.stage.active{opacity:1;border-color:var(--c,var(--cyan));box-shadow:0 0 0 1px color-mix(in srgb,var(--c,var(--cyan)) 40%,transparent),0 0 28px color-mix(in srgb,var(--c,var(--cyan)) 25%,transparent)}
+.stage.done{opacity:.9}
+.sh{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.sn{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:11px;font-weight:700;background:color-mix(in srgb,var(--c,var(--cyan)) 25%,transparent);color:var(--c,var(--cyan))}
+.st{font-weight:700;letter-spacing:.4px}.ss{color:var(--dim);font-size:11px}
+.dot{margin-left:auto;width:8px;height:8px;border-radius:50%;background:#2a3a52}
+.stage.active .dot{background:var(--c,var(--cyan));box-shadow:0 0 10px var(--c,var(--cyan));animation:pulse .8s infinite}
+.stage.done .dot{background:var(--grn)}.stage.err .dot{background:var(--red)}.stage.err{border-color:var(--red);opacity:1}
+.link{height:22px;position:relative;margin:0 auto;width:2px;background:#1a2a40}
+.link i{position:absolute;left:-2px;width:6px;height:6px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan);opacity:0;top:0}
+.link.on{background:linear-gradient(#4fd8ff66,#ff5ca866)}
+.link.on i{opacity:1;animation:drop .7s linear infinite}.link.on i:nth-child(2){animation-delay:.23s}.link.on i:nth-child(3){animation-delay:.46s}
+@keyframes drop{from{top:-4px}to{top:20px}}
+.chips{display:flex;flex-wrap:wrap;gap:3px;max-height:92px;overflow:hidden}
+.tk{padding:1px 6px;border-radius:4px;font-size:11px;border:1px solid transparent;animation:pop .25s}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+.tk.kw{color:var(--mag);background:#ff5ca81a;border-color:#ff5ca844}.tk.id{color:var(--cyan);background:#4fd8ff12;border-color:#4fd8ff33}
+.tk.nu{color:var(--amb);background:#ffc8571a;border-color:#ffc85744}.tk.st{color:var(--grn);background:#5dffa012;border-color:#5dffa033}
+.tk.op{color:var(--vio);background:#a78bfa14;border-color:#a78bfa44}.tk.pu{color:var(--dim);background:#ffffff08;border-color:#ffffff12}
+.ast{max-height:120px;overflow:hidden;font-size:11.5px}
+.an{white-space:nowrap;animation:slide .3s;padding:1px 0}
+@keyframes slide{from{transform:translateX(-12px);opacity:0}}
+.an b{color:var(--amb)}.an em{color:var(--dim);font-style:normal}.an span{color:var(--cyan)}.an::before{content:"├─ ";color:#33465f}
+.irbox{max-height:130px;overflow:auto;background:#09111b;border-radius:6px;padding:4px 0;font-size:11px;position:relative}
+.irl{white-space:pre;padding:0 8px;color:#a9c1df;border-left:2px solid transparent}
+.irl.cur{background:#ff5ca81f;border-color:var(--mag);color:#fff}
+.mix{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.mix div{font-size:10.5px;color:var(--dim);min-width:92px}.mix div b{color:var(--txt)}
+.mix i{display:block;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--mag),var(--amb));margin-top:2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sys,.con{background:#09111b;border-radius:6px;padding:6px 8px;height:104px;overflow:hidden;font-size:11px}
+.sys div{white-space:nowrap;animation:slide .25s;color:#9ab}.sys b{color:var(--amb)}.sys u{text-decoration:none;color:var(--grn)}
+.con{color:#cfe;overflow:auto;white-space:pre-wrap}.con .e{color:var(--red)}.con .n{color:var(--amb)}
+.cpu{display:grid;grid-template-columns:1.25fr 1fr;gap:10px}
+.pipe{display:flex;gap:4px}
+.pst{flex:1;background:#09111b;border:1px solid var(--line);border-radius:6px;padding:4px;min-width:0;text-align:center;transition:.15s}
+.pst small{display:block;color:var(--dim);font-size:9px;letter-spacing:1px}
+.pst code{display:block;font-size:10.5px;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:15px}
+.pst.hot{border-color:var(--mag);background:#ff5ca81a}
+.regs{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-top:6px}
+.reg{background:#09111b;border-radius:4px;padding:2px 5px;font-size:10.5px;border:1px solid transparent;transition:.2s}
+.reg small{color:var(--dim)}.reg.w{border-color:var(--amb);background:#ffc85722;color:#fff}
+.mem{display:flex;flex-direction:column;gap:5px}
+.lvl{display:flex;align-items:center;gap:6px;font-size:11px}.lvl em{width:52px;font-style:normal;color:var(--dim)}
+.lvl .bar{flex:1}.lvl b{width:70px;text-align:right}.lvl.hit .bar i{background:var(--grn)}.lvl.miss .bar i{background:var(--red)}
+.note{font-size:10.5px;color:var(--dim);margin-top:5px}
+.foot{display:flex;gap:14px;align-items:center;padding:6px 12px;border-top:1px solid var(--line);font-size:11px;color:var(--dim);flex-wrap:wrap}
+.clock{display:inline-block;width:10px;height:10px;border:2px solid var(--cyan);border-radius:50%;border-top-color:transparent;animation:spin .6s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.stage[data-k="source"]{--c:#4fd8ff}.stage[data-k="lex"]{--c:#ffc857}.stage[data-k="parse"]{--c:#5dffa0}
+.stage[data-k="lower"]{--c:#ff5ca8}.stage[data-k="os"]{--c:#a78bfa}.stage[data-k="cpu"]{--c:#ff7a45}
+.progress{height:3px;background:#0a1320;border-radius:3px;overflow:hidden;margin-top:4px}.progress i{display:block;height:100%;width:0;background:var(--c)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{color:var(--dim);font-weight:500;text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:1px;padding:4px 6px;border-bottom:1px solid var(--line)}
+td{padding:6px;border-bottom:1px solid #14202f;vertical-align:middle}
+td .b{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--cyan),var(--vio));margin-top:3px}
+.empty{color:var(--dim);padding:30px;text-align:center}
+@media (max-width:900px){
+  html,body{overflow:auto;height:auto}body{display:block}main{display:block}.left{display:block}
+  .panel{margin-bottom:10px}.ed{height:260px}.flow,.histv{max-height:none}.mx{overflow:visible}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><b>CODE</b> → <i>CPU</i> <span style="color:var(--dim);font-weight:400">live tracer</span></div>
+  <div class="live">LIVE</div>
+  <span class="mode" id="modeBadge" title="">…</span>
+  <div class="sp"></div>
+  <label class="chk" title="Narrate each stage in plain English"><input type="checkbox" id="learn" checked> learn</label>
+  <label class="speed">speed <input id="speed" type="range" min="0.25" max="4" step="0.25" value="1" aria-label="animation speed"><b id="speedv">1×</b></label>
+  <select id="samples" aria-label="load sample"><option value="">load sample…</option></select>
+  <button id="share" title="Copy a link containing this code">⧉ Share</button>
+  <button id="export" title="Download this run as JSON">⤓ Export</button>
+  <button id="pause" disabled title="Space">⏸ Pause</button>
+  <button id="step" disabled title="Press . to step one instruction">⏭ Step</button>
+  <button class="run" id="run" title="Cmd/Ctrl+Enter">▶ Run &amp; trace</button>
+</header>
+<main>
+  <section class="left">
+    <div class="panel">
+      <div class="ph">source <span class="badge" id="langBadge">detecting…</span><select id="langSel" title="override language" aria-label="language"></select></div>
+      <div class="ed"><div class="gut" id="gut"></div>
+        <div class="code"><div class="hl" id="hl"></div><textarea id="code" spellcheck="false" aria-label="source code"></textarea></div></div>
+    </div>
+    <div class="panel">
+      <div class="ph">machine telemetry <span class="badge real" id="mxBadge">live</span></div>
+      <div class="mx">
+        <div class="card"><h4><span>CPU %</span><b id="cpuNow">0%</b></h4><canvas id="cCpu"></canvas>
+          <div class="legend"><span><i style="background:var(--cyan)"></i>process</span><span><i style="background:var(--vio)"></i>system</span></div></div>
+        <div class="card"><h4><span>Memory (RSS)</span><b id="memNow">0 MB</b></h4><canvas id="cMem"></canvas>
+          <div class="legend"><span><i style="background:var(--grn)"></i>process</span></div></div>
+        <div class="card"><h4><span>Cores</span><b id="coreN"></b></h4><div class="cores" id="cores"></div></div>
+        <div class="card"><h4><span>System RAM</span><b id="ramTxt"></b></h4><div class="bar"><i id="ramBar"></i></div>
+          <div class="gauges" style="margin-top:8px"><div class="ring" id="rCpu"><span id="rCpuT">0</span></div>
+            <div class="ring" id="rIps" style="--c:var(--mag)"><span id="rIpsT">0</span></div>
+            <div style="font-size:10px;color:var(--dim)">proc CPU<br>sim activity</div></div></div>
+        <div class="card wide"><h4><span>process counters <span id="cntSrc" style="text-transform:none"></span></span></h4><div class="tiles" id="tiles"></div></div>
+      </div>
+    </div>
+  </section>
+  <section class="panel right">
+    <div class="ph"><div class="tabs"><button class="on" id="tabP">pipeline</button><button id="tabH">history <span id="histN"></span></button></div><span class="badge ill" id="pipeBadge">idle</span></div>
+    <div class="caption on" id="caption"></div>
+    <div class="flow" id="flow"></div>
+    <div class="histv" id="histv"></div>
+    <div class="foot"><span id="status"><span class="clock"></span>idle</span><span class="sp"></span>
+      <span>real: tokens · bytecode/asm · stdout · CPU/RSS · counters</span><span style="color:var(--amb)">illustrative: registers · cache hits</span></div>
+  </section>
+</main>
+
+<script type="text/plain" id="s-python">def fib(n):
+    return n if n < 2 else fib(n-1) + fib(n-2)
+
+total = 0
+for i in range(30):
+    total += fib(i)
+print("sum of fib(0..29):", total)</script>
+<script type="text/plain" id="s-javascript">const primes = [];
+for (let n = 2; primes.length < 9000; n++) {
+  if (primes.every(p => n % p !== 0 || p * p > n)) primes.push(n);
+}
+const big = Array.from({length: 3e6}, (_, i) => i * 2);
+console.log("last prime:", primes[primes.length - 1], "| array:", big.length);</script>
+<script type="text/plain" id="s-typescript">interface Point { x: number; y: number }
+function dist(a: Point, b: Point): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+let total: number = 0;
+for (let i = 0; i < 4_000_000; i++) {
+  total += dist({ x: i, y: 0 }, { x: 0, y: i % 7 });
+}
+console.log("total distance:", total.toFixed(2));</script>
+<script type="text/plain" id="s-c">#include <stdio.h>
+
+int main(void) {
+    unsigned long sum = 0;
+    for (int i = 0; i < 300000000; i++) {
+        sum += (i ^ (i >> 3)) * 3;
+    }
+    printf("checksum = %lu\n", sum);
+    return 0;
+}</script>
+<script type="text/plain" id="s-cpp">#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<long> v(8000000);
+    long s = 0;
+    for (size_t i = 0; i < v.size(); i++) {
+        v[i] = i * 3;
+        s += v[i] % 7;
+    }
+    std::cout << "sum = " << s << std::endl;
+}</script>
+<script type="text/plain" id="s-rust">fn main() {
+    let mut v: Vec<u64> = (0..6_000_000).collect();
+    let mut acc: u64 = 0;
+    for x in v.iter_mut() {
+        *x = x.wrapping_mul(2654435761) >> 7;
+        acc = acc.wrapping_add(*x);
+    }
+    println!("acc = {}", acc);
+}</script>
+<script type="text/plain" id="s-go">package main
+
+import "fmt"
+
+func main() {
+	var sum uint64
+	for i := uint64(0); i < 300000000; i++ {
+		sum += i ^ (i >> 3)
+	}
+	fmt.Println("checksum:", sum)
+}</script>
+<script type="text/plain" id="s-java">public class Main {
+    static long collatz(long n) { long s = 0; while (n != 1) { n = (n % 2 == 0) ? n / 2 : 3 * n + 1; s++; } return s; }
+    public static void main(String[] a) {
+        long best = 0, arg = 0;
+        for (long i = 1; i < 1500000; i++) { long c = collatz(i); if (c > best) { best = c; arg = i; } }
+        System.out.println("longest chain starts at " + arg + " (" + best + " steps)");
+    }
+}</script>
+<script type="text/plain" id="s-ruby">words = %w[alpha beta gamma delta]
+h = Hash.new(0)
+800_000.times { |i| h[words[i % 4]] += i }
+puts h</script>
+<script type="text/plain" id="s-perl">use strict;
+my %h;
+$h{$_ % 1000} += $_ for 1..3000000;
+print scalar(keys %h), " buckets, h{7} = $h{7}\n";</script>
+<script type="text/plain" id="s-lua">local t = {}
+for i = 1, 4000000 do t[i] = i * i % 97 end
+local s = 0
+for _, v in ipairs(t) do s = s + v end
+print("sum = " .. s)</script>
+<script type="text/plain" id="s-swift">struct Point { var x: Int; var y: Int }
+func dist2(_ a: Point, _ b: Point) -> Int {
+    let dx = a.x - b.x, dy = a.y - b.y
+    return dx * dx + dy * dy
+}
+var total = 0
+for i in 0..<2_000_000 {
+    total &+= dist2(Point(x: i, y: i % 7), Point(x: 3, y: 4))
+}
+print("total = \(total)")</script>
+<script type="text/plain" id="s-fortran">program sieve
+  implicit none
+  integer, parameter :: n = 2000000
+  logical :: is_p(n)
+  integer :: i, j, cnt
+  is_p = .true.
+  do i = 2, n
+    if (is_p(i)) then
+      do j = i * 2, n, i
+        is_p(j) = .false.
+      end do
+    end if
+  end do
+  cnt = count(is_p(2:n))
+  print *, "primes below", n, "=", cnt
+end program sieve</script>
+
+<script src="/lib.js"></script>
+<script>
+const {LN,LANGS,ENV,detect,lex,buildAST,extractInstrs,synthIR,opMix,encodeShare,decodeShare,esc}=C2C;
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+let speed=1, paused=false, stepReq=false;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const dur=async ms=>{ await sleep(ms/speed); while(paused&&!stepReq) await sleep(40); };
+const sample=k=>{const e=document.getElementById('s-'+k);return e?e.textContent:'';};
+const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch{return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}};
+
+for(const k of LANGS) $('#langSel').add(new Option(LN[k],k));
+for(const k of LANGS) if(document.getElementById('s-'+k)) $('#samples').add(new Option(LN[k],k));
+
+/* ---------------- learn-mode narration ---------------- */
+const LEARN={
+ source:()=>`Your file is just bytes on disk. The tool reads it and decodes it as UTF-8 text. Nothing is <i>understood</i> yet — it's only a long string of characters.`,
+ lex:()=>`The <b>lexer</b> groups characters into <b>tokens</b>: keywords, names, numbers, strings, operators. Whitespace and comments are thrown away here.`,
+ parse:()=>`The <b>parser</b> checks tokens against the language grammar and builds an <b>Abstract Syntax Tree</b> — the structure of your program: what is inside which loop, which call has which arguments.`,
+ lower:k=>({interp:`The tree is compiled to <b>bytecode</b> — compact instructions for a <i>virtual</i> machine, not your real CPU. This listing is the real output of the language's own tooling.`,
+   jit:`The tree is compiled to <b>bytecode</b> for a virtual machine. Hot code will later be recompiled to machine code by a JIT while it runs. This listing is real tool output.`,
+   native:`The compiler turns the tree into <b>machine instructions</b> for your actual CPU (this is <i>assembly</i>). Because it was built with debug info, each instruction maps back to a source line — watch the highlight in the editor.`}[k]),
+ os:k=>({interp:`The OS starts a process (<b>execve</b>), maps memory (<b>mmap</b>), and loads the interpreter, which will read the bytecode and execute it one instruction at a time. Output reaches you via the <b>write</b> syscall.`,
+   jit:`The OS starts a process and maps memory. The runtime interprets bytecode first, then JIT-compiles hot paths into machine code in memory. Output goes through the <b>write</b> syscall.`,
+   native:`The OS loads your compiled executable into memory (<b>execve</b>, <b>mmap</b>) and jumps to its entry point. There is no interpreter: the instructions you saw run directly on the CPU.`}[k]),
+ cpu:()=>`Each instruction flows through the pipeline: <b>Fetch</b> it from memory, <b>Decode</b> it, <b>Execute</b> it in the ALU, access <b>Memory</b> (L1 → L2 → RAM), then <b>Write back</b> to a register. Mnemonics are real; register values and cache outcomes are illustrative.`};
+function say(k){ const el=stageEl(k); $('#caption').innerHTML=`<b style="color:${getComputedStyle(el).getPropertyValue('--c')}">${el.querySelector('.st').textContent}</b>${LEARN[k](ENV[curLang].kind)}`; }
+function applyLearn(){ $('#caption').classList.toggle('on',$('#learn').checked); store.set('c2c-learn',$('#learn').checked); }
+$('#learn').addEventListener('change',applyLearn);
+
+/* ---------------- pipeline DOM ---------------- */
+const STAGES=[['source','1','SOURCE','characters read from file'],['lex','2','LEXER','characters → tokens'],['parse','3','PARSER','tokens → syntax tree (AST)'],
+ ['lower','4','COMPILER','AST → '],['os','5','RUNTIME + OS','process, memory, syscalls'],['cpu','6','CPU CORE','fetch · decode · execute · memory · write-back']];
+const BODIES={
+ source:`<div class="ss" id="srcInfo">—</div><div class="progress"><i id="srcProg"></i></div>`,
+ lex:`<div class="chips" id="tokens"></div><div class="ss" id="tokInfo" style="margin-top:4px"></div>`,
+ parse:`<div class="ast" id="ast"></div>`,
+ lower:`<div class="ss" id="irLabel" style="margin-bottom:4px"></div><div class="irbox" id="ir"></div><div class="mix" id="mix"></div>`,
+ os:`<div class="two"><div><div class="ss">kernel boundary — syscalls</div><div class="sys" id="sys"></div></div><div><div class="ss">stdout / stderr</div><div class="con" id="con"></div></div></div>`,
+ cpu:`<div class="cpu"><div><div class="pipe" id="pipe"></div><div class="regs" id="regs"></div>
+      <div class="note">register values &amp; cache outcomes are <b style="color:var(--amb)">illustrative</b>; mnemonics come from the real lowered code.</div></div><div class="mem" id="memh"></div></div>`};
+const flow=$('#flow');
+STAGES.forEach(([k,n,t,s],i)=>flow.insertAdjacentHTML('beforeend',`<div class="stage" data-k="${k}"><div class="sh"><div class="sn">${n}</div><div class="st">${t}</div><div class="ss" id="sub-${k}">${s}</div><div class="dot"></div></div>${BODIES[k]}</div>`+(i<5?`<div class="link" data-after="${k}"><i></i><i></i><i></i></div>`:'')));
+$('#pipe').innerHTML=['IF','ID','EX','MEM','WB'].map(p=>`<div class="pst"><small>${p}</small><code>—</code></div>`).join('');
+let sysInfo={arch:'arm64',cores:[],memTotal:1,memFree:1}, info={tools:{}};
+const REGN=()=>sysInfo.arch==='arm64'?['x0','x1','x2','x3','x8','x9','sp','pc']:['rax','rbx','rcx','rdx','rsi','rdi','rsp','rip'];
+let regVals=Array(8).fill(0);
+function renderRegs(w=-1){ $('#regs').innerHTML=REGN().map((r,i)=>`<div class="reg ${i===w?'w':''}"><small>${r}</small> ${regVals[i].toString(16).padStart(8,'0')}</div>`).join(''); }
+$('#memh').innerHTML=['L1 cache','L2 cache','RAM'].map((n,i)=>`<div class="lvl hit" id="lv${i}"><em>${n}</em><div class="bar"><i></i></div><b>0</b></div>`).join('')+
+ `<div class="lvl"><em>branch</em><div class="bar"><i id="brBar" style="background:var(--vio)"></i></div><b id="brTxt">—</b></div>`;
+const stageEl=k=>$(`.stage[data-k="${k}"]`);
+function setStage(k,state){ const e=stageEl(k); e.classList.toggle('active',state==='active'); e.classList.toggle('done',state==='done'); e.classList.toggle('err',state==='err'); if(state==='active'){ e.scrollIntoView({block:'nearest'}); if($('#learn').checked) say(k);} }
+function setLink(a,on){ $(`.link[data-after="${a}"]`).classList.toggle('on',on); }
+
+/* ---------------- editor ---------------- */
+const ta=$('#code'), gut=$('#gut'), hl=$('#hl'), LH=20; let hlLine=0;
+function updGut(){ const n=ta.value.split('\n').length; gut.textContent=Array.from({length:n},(_,i)=>i+1).join('\n'); }
+function moveHl(line,scan){ hlLine=line; if(!line){hl.classList.remove('on');return;} hl.classList.add('on'); hl.classList.toggle('scan',!!scan); hl.style.top=(10+(line-1)*LH-ta.scrollTop)+'px'; }
+let userLang=null, curLang='python';
+function refreshLang(){
+  const d=detect(ta.value); if(userLang) curLang=userLang; else if(d) curLang=d;
+  const ok=info.tools[curLang]!==false;
+  $('#langBadge').textContent=(userLang?'manual: ':'auto-detected: ')+((d||userLang)?LN[curLang]:'unknown')+(ok?'':' · no local toolchain');
+  $('#langSel').value=curLang; $('#pipeBadge').textContent=ENV[curLang].rt; $('#pipeBadge').className='badge '+(ok?'real':'ill');
+  $('#sub-lower').textContent='AST → '+ENV[curLang].lower+'  ('+ENV[curLang].front+')';
+}
+ta.addEventListener('input',()=>{updGut();refreshLang();}); ta.addEventListener('scroll',()=>{gut.scrollTop=ta.scrollTop;moveHl(hlLine);});
+$('#langSel').addEventListener('change',e=>{userLang=e.target.value;refreshLang();});
+$('#samples').addEventListener('change',e=>{ if(!e.target.value) return; ta.value=sample(e.target.value); userLang=null; updGut(); refreshLang(); e.target.value=''; });
+$('#speed').addEventListener('input',e=>{speed=+e.target.value;$('#speedv').textContent=speed+'×';});
+
+/* ---------------- telemetry ---------------- */
+let procNow={cpu:0,rssKB:0}, procActive=false, sysCpu=0, smCpu=0, smMem=0, smSys=0, simIps=0;
+const hist={cpu:[],sys:[],mem:[]}, N=150;
+fetch('/api/info').then(r=>r.json()).then(i=>{ info=i; sysInfo.arch=i.arch; const b=$('#modeBadge'); b.textContent=i.sandboxed?'sandboxed':'local mode'; b.classList.toggle('safe',i.sandboxed);
+  b.title=i.sandboxed?'Running inside a sandbox/container.':'Code runs on YOUR machine with your user permissions. Only run code you trust.';
+  $('#cntSrc').textContent='· source: '+i.counters; refreshLang(); renderRegs(); });
+const es=new EventSource('/api/sys');
+es.onmessage=e=>{ const d=JSON.parse(e.data); sysInfo=d;
+  const c=$('#cores'); if(c.children.length!==d.cores.length){c.innerHTML=d.cores.map(()=>'<i></i>').join('');$('#coreN').textContent=d.cores.length+' cores';}
+  d.cores.forEach((v,i)=>c.children[i].style.height=Math.max(3,v*0.4)+'px');
+  const used=(1-d.memFree/d.memTotal)*100; $('#ramBar').style.width=used+'%'; $('#ramTxt').textContent=((d.memTotal-d.memFree)/2**30).toFixed(1)+' / '+(d.memTotal/2**30).toFixed(0)+' GB';
+  sysCpu=d.cores.reduce((a,b)=>a+b,0)/Math.max(1,d.cores.length); };
+function dc(cv){ const r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight; if(cv.width!==Math.round(w*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r);} const x=cv.getContext('2d'); x.setTransform(r,0,0,r,0,0); x.clearRect(0,0,w,h); return [x,w,h]; }
+function line(x,data,w,h,max,col,fill){ if(data.length<2) return; x.beginPath(); data.forEach((v,i)=>{const px=w-(data.length-1-i)*(w/N), py=h-2-(Math.min(v,max)/max)*(h-6); i?x.lineTo(px,py):x.moveTo(px,py);});
+  x.strokeStyle=col; x.lineWidth=1.6; x.shadowColor=col; x.shadowBlur=6; x.stroke(); x.shadowBlur=0;
+  if(fill){ x.lineTo(w,h); x.lineTo(w-(data.length-1)*(w/N),h); x.closePath(); const g=x.createLinearGradient(0,0,0,h); g.addColorStop(0,col+'55'); g.addColorStop(1,col+'00'); x.fillStyle=g; x.fill(); } }
+function grid(x,w,h){ x.strokeStyle='#1a2a40'; x.lineWidth=1; for(let i=1;i<4;i++){x.beginPath();x.moveTo(0,h*i/4);x.lineTo(w,h*i/4);x.stroke();} }
+let lastPush=0;
+function draw(ts){
+  requestAnimationFrame(draw);
+  smCpu+=((procActive?procNow.cpu:0)-smCpu)*0.15; smSys+=(sysCpu-smSys)*0.1; smMem+=((procNow.rssKB/1024)-smMem)*0.15;
+  if(ts-lastPush>200){ lastPush=ts; hist.cpu.push(smCpu); hist.sys.push(smSys); hist.mem.push(smMem); for(const k in hist) if(hist[k].length>N) hist[k].shift(); }
+  const scale=Math.max(100,...hist.cpu);
+  let [x,w,h]=dc($('#cCpu')); grid(x,w,h); line(x,hist.sys,w,h,100,'#a78bfa',false); line(x,hist.cpu,w,h,scale,'#4fd8ff',true);
+  [x,w,h]=dc($('#cMem')); grid(x,w,h); line(x,hist.mem,w,h,Math.max(64,...hist.mem)*1.15,'#5dffa0',true);
+  $('#cpuNow').textContent=smCpu.toFixed(0)+'%'; $('#memNow').textContent=smMem.toFixed(1)+' MB';
+  $('#rCpu').style.setProperty('--p',Math.min(100,smCpu)); $('#rCpuT').textContent=smCpu.toFixed(0);
+  $('#rIps').style.setProperty('--p',Math.min(100,simIps)); $('#rIpsT').textContent=simIps.toFixed(0);
+}
+requestAnimationFrame(draw);
+const TILES=['pid','wall','user cpu','sys cpu','instructions','cycles','IPC','peak RSS','page faults','ctx switches','branch miss','cache miss'];
+$('#tiles').innerHTML=TILES.map(t=>`<div class="tile" data-t="${t}"><small>${t}</small><b>—</b></div>`).join('');
+function tile(t,v){ const e=$(`.tile[data-t="${t}"]`); e.querySelector('b').textContent=v; e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); }
+const fmt=n=>n==null?'—':n>=1e9?(n/1e9).toFixed(2)+'G':n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':String(n);
+
+/* ---------------- run orchestration ---------------- */
+let runId=0, S=null, abortCtl=null, lastReport=null;
+function setStatus(t,spin=true){ $('#status').innerHTML=(spin?'<span class="clock"></span>':'')+t; }
+function resetUI(){
+  ['tokens','ast','ir','sys','con','mix'].forEach(i=>$('#'+i).innerHTML=''); $('#srcInfo').textContent='—'; $('#srcProg').style.width='0'; $('#tokInfo').textContent=''; $('#irLabel').textContent='';
+  STAGES.forEach(([k])=>stageEl(k).classList.remove('active','done','err')); $$('.link').forEach(l=>l.classList.remove('on')); moveHl(0);
+  TILES.forEach(t=>$(`.tile[data-t="${t}"] b`).textContent='—'); regVals=Array(8).fill(0); renderRegs(); $$('.pst code').forEach(c=>c.textContent='—');
+  hist.cpu.length=0; hist.mem.length=0; procNow={cpu:0,rssKB:0}; procActive=false; simIps=0; paused=false; stepReq=false; updPause();
+  $('#brBar').style.width='0'; $('#brTxt').textContent='—';
+}
+function updPause(){ $('#pause').textContent=paused?'▶ Resume':'⏸ Pause'; }
+function onEvent(e,my){
+  if(my!==runId) return;
+  switch(e.type){
+    case 'ir': S.ir=e.text; S.irLabel=e.label; S.map=e.map; break;
+    case 'ready': S.id=e.id; S.ready=true; break;
+    case 'spawn': S.pid=e.pid; S.cmd=e.cmd; tile('pid',e.pid); break;
+    case 'stdout': addCon(e.text); addSys(`<b>write</b>(1, "${esc(e.text.trim().slice(0,22))}", ${e.text.length})`); S.stdout=(S.stdout||'')+e.text; break;
+    case 'stderr': addCon(e.text,'e'); S.stderr=(S.stderr||'')+e.text; break;
+    case 'note': addCon(e.text+'\n','n'); break;
+    case 'proc': procNow={cpu:e.cpu,rssKB:e.rssKB}; procActive=true; break;
+    case 'exit': S.exited=true; S.exit=e; break;
+  }
+}
+function addCon(t,c){ const d=document.createElement('span'); if(c) d.className=c; d.textContent=t; $('#con').appendChild(d); $('#con').scrollTop=1e9; }
+function addSys(h){ const s=$('#sys'); const d=document.createElement('div'); d.innerHTML=h; s.appendChild(d); while(s.children.length>7) s.removeChild(s.firstChild); }
+const apiHeaders={'X-C2C':'1','Content-Type':'application/json'};
+
+async function start(){
+  const my=++runId; if(abortCtl) abortCtl.abort(); abortCtl=new AbortController();
+  const code=ta.value; if(!code.trim()) return;
+  refreshLang(); const lang=curLang, env=ENV[lang];
+  S={lang,code}; resetUI(); $('#run').disabled=true; $('#pause').disabled=false; $('#step').disabled=false; setStatus('starting…');
+  fetch('/api/run',{method:'POST',headers:apiHeaders,body:JSON.stringify({lang,code}),signal:abortCtl.signal}).then(async res=>{
+    if(!res.ok){ addCon((await res.text())+'\n','e'); S.exited=true; S.exit={code:-1}; return; }
+    const rd=res.body.getReader(), dec=new TextDecoder(); let buf='';
+    for(;;){ const {done,value}=await rd.read(); if(done) break; buf+=dec.decode(value,{stream:true}); let i;
+      while((i=buf.indexOf('\n'))>=0){ const l=buf.slice(0,i); buf=buf.slice(i+1); if(l) onEvent(JSON.parse(l),my); } }
+  }).catch(()=>{});
+  const alive=()=>my===runId;
+  const lines=code.split('\n'), toks=lex(code);
+
+  setStage('source','active'); setStatus('reading source'); setLink('source',true);
+  $('#srcInfo').textContent=`${code.length} chars · ${lines.length} lines · ${new Blob([code]).size} bytes UTF-8 · language ${LN[lang]}`;
+  for(let i=1;i<=lines.length&&alive();i++){ moveHl(i,true); $('#srcProg').style.width=(i/lines.length*100)+'%'; await dur(Math.max(40,700/lines.length)); }
+  if(!alive()) return; moveHl(0); setStage('source','done');
+
+  setStage('lex','active'); setStatus(`lexing — ${env.front}`);
+  const tk=$('#tokens'), step=Math.max(1,Math.ceil(toks.length/70));
+  for(let i=0;i<toks.length&&alive();i+=step){ toks.slice(i,i+step).forEach(t=>{ if(tk.children.length<110){const s=document.createElement('span'); s.className='tk '+t.c; s.textContent=t.t.slice(0,18); tk.appendChild(s);} });
+    moveHl(toks[Math.min(i,toks.length-1)].line,true); $('#tokInfo').textContent=`${Math.min(i+step,toks.length)} / ${toks.length} tokens`; await dur(32); }
+  if(!alive()) return; moveHl(0); setLink('source',false); setStage('lex','done'); setLink('lex',true);
+
+  setStage('parse','active'); setStatus('parsing → syntax tree');
+  const ast=buildAST(code,toks), ae=$('#ast');
+  ae.innerHTML=`<div class="an"><b>Module</b> <em>(${ast.length} statements shown · heuristic tree)</em></div>`;
+  for(const r of ast){ if(!alive()) return; moveHl(r.line,true); const d=document.createElement('div'); d.className='an'; d.style.marginLeft=(12+r.indent*14)+'px'; d.innerHTML=`<b>${r.kind}</b> ${r.kids}`; ae.appendChild(d); await dur(120); }
+  moveHl(0); setLink('lex',false); setStage('parse','done'); setLink('parse',true);
+
+  setStage('lower','active'); setStatus('waiting for compiler output…');
+  while(alive()&&!S.ir&&!S.exited) await sleep(30);
+  if(!alive()) return;
+  const real=!!S.ir; let irText=S.ir, map=S.map||[];
+  if(!irText){ irText=synthIR(toks); S.irLabel='generic pseudo-ops (no local toolchain)'; map=[]; }
+  $('#irLabel').innerHTML=`${esc(S.irLabel)} <span class="badge ${real?'real':'ill'}">${real?'real output':'synthetic'}</span>`;
+  const irl=irText.split('\n'), box=$('#ir'), els=[]; const per=Math.max(6,Math.min(30,1800/irl.length));
+  for(let i=0;i<irl.length&&alive();i++){ const d=document.createElement('div'); d.className='irl'; d.textContent=irl[i]; box.appendChild(d); els.push(d); if(i<220){box.scrollTop=1e9; await dur(per);} }
+  if(!alive()) return;
+  let instrs=extractInstrs(irText,{asm:env.kind==='native',map}); if(!instrs.length) instrs=irl.filter(l=>l.trim()).map((l,li)=>({op:l.trim().split(/\s+/)[0].slice(0,10),arg:l.trim().split(/\s+/).slice(1).join(' ').slice(0,24),li}));
+  const mixTotal=instrs.length||1; $('#mix').innerHTML=opMix(instrs).map(([o,n])=>`<div><b>${esc(o)}</b> ${n} (${Math.round(n/mixTotal*100)}%)<i style="width:${Math.max(8,n/mixTotal*100)}%"></i></div>`).join('');
+  setLink('parse',false); setStage('lower','done');
+  if(S.exited&&!S.ready){ // compile error / no runner / server refused
+    const bad=S.exit&&S.exit.code; setStage('os',bad?'err':'done'); if(bad) setStage('lower','err');
+    addCon(bad?'✗ compilation failed — see message above\n':'(no local runner — pipeline shown without execution)\n','n'); finish(my,true); return; }
+
+  setLink('lower',true); setStage('os','active'); setStatus(`loading ${env.rt}`);
+  addSys(`<b>execve</b>("${esc(S.cmd||lang)}")`); await dur(250);
+  addSys(`<b>mmap</b>(heap, ${(Math.random()*8+2|0)*4} MB) = <u>0x${(Math.random()*2**32>>>0).toString(16)}</u>`); await dur(220);
+  addSys(`<b>openat</b>("main") = <u>3</u>`);
+  fetch('/api/go?id='+S.id,{method:'POST',headers:apiHeaders});     // release the real process NOW
+  await dur(200); setLink('lower',false); setLink('os',true);
+  setStage('cpu','active'); setStatus('executing on the CPU — live process telemetry'); $('#mxBadge').textContent='process running';
+
+  const pipe=$$('.pst'), stg=Array(5).fill(null);
+  let pc=0, cnt=[0,0,0], branches=0, miss=0, ticks=0, lastLine=0;
+  const hash=s=>{let h=7;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h;};
+  while(alive()){
+    if(paused&&!stepReq){ while(paused&&!stepReq&&alive()) await sleep(40); if(!alive()) return; }
+    stepReq=false;
+    if(S.exited&&ticks>=40) break; if(ticks>900) break;
+    const ins=instrs[pc%instrs.length]; pc++; ticks++;
+    stg.pop(); stg.unshift(ins);
+    pipe.forEach((p,i)=>{ const s=stg[i]; p.querySelector('code').textContent=s?`${s.op} ${s.arg||''}`.trim():'—'; p.classList.toggle('hot',i===2); });
+    if(els[ins.li]){ els.forEach(e=>e.classList.remove('cur')); els[ins.li].classList.add('cur'); const top=els[ins.li].offsetTop; if(top<box.scrollTop||top>box.scrollTop+box.clientHeight-20) box.scrollTop=top-30; }
+    const ln=ins.src||(env.kind==='native'?lastLine:Math.min(lines.length,1+Math.floor((pc%instrs.length)/instrs.length*lines.length)));
+    if(ln&&ln!==lastLine){ lastLine=ln; moveHl(ln,false); }
+    const h=hash(ins.op+ins.arg), wi=h%6; regVals[wi]=(regVals[wi]*33+h)>>>0; regVals[6]=((regVals[6]||0x7ffe0000)-((h&1)*8))>>>0; regVals[7]=(0x100003f00+pc*4)>>>0; renderRegs(wi);
+    const r=Math.random(), lvl=r<0.93?0:r<0.985?1:2; cnt[lvl]++; const tot=cnt[0]+cnt[1]+cnt[2];
+    [0,1,2].forEach(i=>{ const L=$('#lv'+i); L.querySelector('i').style.width=(cnt[i]/tot*100)+'%'; L.querySelector('b').textContent=cnt[i]; L.className='lvl '+(i===lvl&&i>0?'miss':'hit'); });
+    const st=(S.exit&&S.exit.stats)||{};
+    if(st.branches&&st.branchMisses!=null){ const p=100-st.branchMisses/st.branches*100; $('#brBar').style.width=p+'%'; $('#brTxt').textContent=`${p.toFixed(1)}% real`; }
+    else if(/^(j|b\.|b$|cbz|cbnz|jmp|call|bl|if|goto|POP_JUMP|JUMP|FOR_ITER|Jump|Test)/i.test(ins.op)){ branches++; if(Math.random()<0.06) miss++; $('#brBar').style.width=(100-miss/branches*100)+'%'; $('#brTxt').textContent=`${(100-miss/branches*100).toFixed(0)}% sim`; }
+    simIps=S.exited?Math.max(0,simIps*0.9):Math.min(100,(procNow.cpu||40)*(0.8+Math.random()*0.4));
+    if(ticks%6===0) setStatus(`executing — ${S.exited?'process exited, replaying instruction stream':'process running'} · ${ticks} instructions shown${paused?' · paused':''}`);
+    await sleep(85/speed);
+  }
+  if(!alive()) return;
+  finish(my,false);
+}
+function finish(my,skipCpu){
+  if(my!==runId) return; const e=S.exit||{};
+  ['os','cpu'].forEach(k=>{ const el=stageEl(k); if(!el.classList.contains('err')){ el.classList.remove('active'); el.classList.add('done'); } }); $$('.link').forEach(l=>l.classList.remove('on')); $$('.irl').forEach(x=>x.classList.remove('cur')); moveHl(0); procActive=false; simIps=0;
+  const st=e.stats||{};
+  if(e.wallMs!=null) tile('wall',e.wallMs<1000?e.wallMs.toFixed(0)+' ms':(e.wallMs/1000).toFixed(2)+' s');
+  if(st.user!=null) tile('user cpu',st.user.toFixed(2)+' s'); if(st.sys!=null) tile('sys cpu',st.sys.toFixed(2)+' s');
+  if(st.instructions) tile('instructions',fmt(st.instructions)); if(st.cycles) tile('cycles',fmt(st.cycles));
+  if(st.instructions&&st.cycles) tile('IPC',(st.instructions/st.cycles).toFixed(2));
+  const rss=st.peakFootprintB||st.maxRssB; if(rss) tile('peak RSS',(rss/2**20).toFixed(1)+' MB');
+  if(st.pageFaults!=null) tile('page faults',fmt(st.pageFaults)); if(st.volCtx!=null) tile('ctx switches',fmt(st.volCtx+(st.invCtx||0)));
+  if(st.branches&&st.branchMisses!=null) tile('branch miss',(st.branchMisses/st.branches*100).toFixed(2)+'%');
+  if(st.cacheRefs&&st.cacheMisses!=null) tile('cache miss',(st.cacheMisses/st.cacheRefs*100).toFixed(2)+'%');
+  addSys(`<b>exit_group</b>(${e.code}) <u>${e.code===0?'ok':'!'}</u>`);
+  $('#mxBadge').textContent='live'; $('#run').disabled=false; $('#pause').disabled=true; $('#step').disabled=true; paused=false; updPause();
+  setStatus(skipCpu?'finished (no execution)':`done — exit ${e.code}${e.wallMs!=null?' in '+e.wallMs.toFixed(0)+' ms':''}${st.instructions?` · ${fmt(st.instructions)} instructions retired`:''}`,false);
+  lastReport={tool:'code-to-cpu',version:info.version,when:new Date().toISOString(),platform:info.platform,arch:info.arch,language:S.lang,code:S.code,irLabel:S.irLabel,ir:S.ir,stdout:S.stdout,stderr:S.stderr,exit:e};
+  if(!skipCpu&&e.wallMs!=null) addHistory({lang:S.lang,lines:S.code.split('\n').length,wall:e.wallMs,instr:st.instructions||null,cycles:st.cycles||null,rss:rss||null,cpu:e.peakCpu||0,code:e.code,t:Date.now()});
+}
+
+/* ---------------- history / compare ---------------- */
+let runs=store.get('c2c-runs')||[];
+function addHistory(r){ runs.unshift(r); runs=runs.slice(0,30); store.set('c2c-runs',runs); renderHist(); }
+function renderHist(){
+  $('#histN').textContent=runs.length?`(${runs.length})`:'';
+  if(!runs.length){ $('#histv').innerHTML='<div class="empty">No runs yet. Run a few programs (or the same algorithm in different languages) and compare them here.</div>'; return; }
+  const mx=k=>Math.max(1,...runs.map(r=>r[k]||0));
+  const bar=(r,k,f)=>r[k]==null?'—':`${f(r[k])}<div class="b" style="width:${Math.max(3,(r[k]/mx(k))*100)}%"></div>`;
+  $('#histv').innerHTML=`<div style="display:flex;gap:8px;margin-bottom:8px"><button id="hClr">Clear</button><button id="hExp">Export CSV</button></div><table><tr><th>#</th><th>language</th><th>wall time</th><th>instructions</th><th>cycles</th><th>peak RSS</th><th>exit</th></tr>`+
+   runs.map((r,i)=>`<tr><td>${runs.length-i}</td><td><b>${LN[r.lang]}</b><br><span class="ss">${r.lines} lines</span></td><td>${bar(r,'wall',v=>v<1000?v.toFixed(0)+' ms':(v/1000).toFixed(2)+' s')}</td><td>${bar(r,'instr',fmt)}</td><td>${bar(r,'cycles',fmt)}</td><td>${bar(r,'rss',v=>(v/2**20).toFixed(1)+' MB')}</td><td>${r.code}</td></tr>`).join('')+'</table>';
+  $('#hClr').onclick=()=>{runs=[];store.set('c2c-runs',runs);renderHist();};
+  $('#hExp').onclick=()=>download('runs.csv','text/csv',['language,lines,wall_ms,instructions,cycles,rss_bytes,exit'].concat(runs.map(r=>[r.lang,r.lines,r.wall.toFixed(1),r.instr??'',r.cycles??'',r.rss??'',r.code].join(','))).join('\n'));
+}
+function showTab(h){ $('#tabP').classList.toggle('on',!h); $('#tabH').classList.toggle('on',h); $('#flow').classList.toggle('off',h); $('#histv').classList.toggle('on',h); if(h) renderHist(); }
+$('#tabP').onclick=()=>showTab(false); $('#tabH').onclick=()=>showTab(true);
+function download(name,type,text){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
+
+/* ---------------- controls ---------------- */
+$('#run').onclick=start;
+$('#pause').onclick=()=>{ paused=!paused; updPause(); };
+$('#step').onclick=()=>{ paused=true; stepReq=true; updPause(); };
+$('#export').onclick=()=>{ if(!lastReport){ setStatus('run something first, then export',false); return; } download('code-to-cpu-run.json','application/json',JSON.stringify(lastReport,null,2)); };
+$('#share').onclick=async()=>{ const h='#c='+encodeShare(ta.value,userLang||curLang), u=location.origin+location.pathname+h; history.replaceState(null,'',h);
+  try{ await navigator.clipboard.writeText(u); setStatus('share link copied to clipboard',false); }catch{ prompt('Copy this link:',u); } };
+ta.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();start();} if(e.key==='Tab'){e.preventDefault();document.execCommand('insertText',false,'    ');} });
+document.addEventListener('keydown',e=>{ if(document.activeElement===ta||/SELECT|INPUT/.test(document.activeElement.tagName)) return; if(e.key===' '&&!$('#pause').disabled){e.preventDefault();$('#pause').click();} if(e.key==='.'&&!$('#step').disabled) $('#step').click(); });
+
+/* ---------------- boot ---------------- */
+$('#learn').checked=store.get('c2c-learn')!==false; applyLearn();
+const hp=new URLSearchParams(location.hash.slice(1)); const shared=hp.get('c')?decodeShare(hp.get('c')):null;
+if(shared){ ta.value=shared.code; userLang=shared.lang; } else ta.value=sample('python');
+updGut(); refreshLang(); renderRegs(); renderHist();
+$('#caption').innerHTML='<b>Ready.</b>Paste code or load a sample, then press <b>Run &amp; trace</b>. Use <b>Pause</b>/<b>Step</b> to walk through the CPU one instruction at a time.';
+if(hp.has('run')) setTimeout(start,500);
+</script>
+</body>
+</html>

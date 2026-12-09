@@ -1,0 +1,34 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, macos-latest] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-go@v5
+        with: { go-version: stable }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Extra toolchains (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y lua5.4 php-cli ruby gfortran time procps
+      - name: Extra toolchains (macOS)
+        if: runner.os == 'macOS'
+        run: brew install lua php gcc
+      - run: npm test            # language tests skip automatically if a toolchain is missing
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t code-to-cpu .
+      - name: Smoke test the hardened container
+        run: |
+          docker run -d --name c2c -p 4317:4317 --read-only --tmpfs /tmp:exec --cap-drop ALL \
+            --security-opt no-new-privileges --memory 768m --pids-limit 256 code-to-cpu
+          sleep 4
+          curl -fsS http://127.0.0.1:4317/api/info | tee /dev/stderr | grep -q '"sandboxed":true'

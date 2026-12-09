@@ -1,0 +1,14 @@
+{
+  "name": "code-to-cpu",
+  "version": "1.0.0",
+  "description": "Live visual tracer: watch your code travel from source to CPU — lexer, parser, real bytecode/assembly, OS, and hardware counters.",
+  "main": "server.js",
+  "bin": { "code-to-cpu": "server.js" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "engines": { "node": ">=20" },
+  "license": "MIT",
+  "keywords": ["education", "compiler", "visualization", "cpu", "bytecode", "assembly", "learning"]
+}

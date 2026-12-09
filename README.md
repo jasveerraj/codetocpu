@@ -20,7 +20,7 @@ source → lexer → parser → real bytecode / assembly → OS (execve, mmap, w
 ## Quick start
 
 ```bash
-git clone <this repo> && cd code-to-cpu
+git clone https://github.com/jasveerraj/codetocpu && cd codetocpu
 node server.js          # Node ≥ 20 — nothing to install
 # open http://127.0.0.1:4317
 ```

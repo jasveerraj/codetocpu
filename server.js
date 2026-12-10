@@ -109,7 +109,7 @@ function parseGoObjdump(out) {
   const text = [], map = [];
   for (const l of out.split('\n')) {
     if (l.startsWith('TEXT ')) { text.push(l.replace(/^TEXT\s+/, '').replace(/\s+\/.*$/, '') + ':'); map.push(null); continue; }
-    const p = l.trim().split('\t'); if (p.length < 4) continue;
+    const p = l.trim().split(/\t+/); if (p.length < 4) continue; // objdump pads columns with runs of tabs
     const m = p[0].match(/main\.go:(\d+)/); text.push('  ' + p[3]); map.push(m ? Number(m[1]) : null);
   }
   return { text: text.slice(0, 450).join('\n'), map: map.slice(0, 450) };

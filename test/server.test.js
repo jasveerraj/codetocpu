@@ -142,6 +142,11 @@ test('parseGoObjdump: extracts instructions and source lines', () => {
   const r = parseGoObjdump(out); assert.deepStrictEqual(r.text.split('\n'), ['main.main(SB):', '  SUBQ $0x18, SP', '  RET']); assert.deepStrictEqual(r.map, [null, 5, 6]);
 });
 
+test('parseGoObjdump: handles the tab-padded columns real objdump prints', () => {
+  const out = 'TEXT main.main(SB) /tmp/main.go\n  main.go:3\t\t0x8f480\t\t\tf9400b90\t\tMOVD 16(R28), R16\t\t\t\n  main.go:4\t\t0x8f484\t\t\teb3063ff\t\tCMP R16, RSP\t\t\t\t\n';
+  const r = parseGoObjdump(out); assert.deepStrictEqual(r.text.split('\n'), ['main.main(SB):', '  MOVD 16(R28), R16', '  CMP R16, RSP']); assert.deepStrictEqual(r.map, [null, 3, 4]);
+});
+
 // Every language whose toolchain is installed must: produce real lowered code, yield extractable instructions, and print the right answer.
 const C = require('../public/lib.js');
 const MATRIX = {

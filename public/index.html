@@ -360,9 +360,10 @@ function refreshLang(){
   $('#langSel').value=curLang; $('#pipeBadge').textContent=ENV[curLang].rt; $('#pipeBadge').className='badge '+(ok?'real':'ill');
   $('#sub-lower').textContent='AST → '+ENV[curLang].lower+'  ('+ENV[curLang].front+')';
 }
-ta.addEventListener('input',()=>{updGut();refreshLang();}); ta.addEventListener('scroll',()=>{gut.scrollTop=ta.scrollTop;moveHl(hlLine);});
-$('#langSel').addEventListener('change',e=>{userLang=e.target.value;refreshLang();});
-$('#samples').addEventListener('change',e=>{ if(!e.target.value) return; ta.value=sample(e.target.value); userLang=null; updGut(); refreshLang(); e.target.value=''; });
+let draftT=0; const saveDraft=()=>{clearTimeout(draftT);draftT=setTimeout(()=>store.set('c2c-draft',{code:ta.value,lang:userLang}),500);};
+ta.addEventListener('input',()=>{updGut();refreshLang();saveDraft();}); ta.addEventListener('scroll',()=>{gut.scrollTop=ta.scrollTop;moveHl(hlLine);});
+$('#langSel').addEventListener('change',e=>{userLang=e.target.value;refreshLang();saveDraft();});
+$('#samples').addEventListener('change',e=>{ if(!e.target.value) return; ta.value=sample(e.target.value); userLang=null; updGut(); refreshLang(); saveDraft(); e.target.value=''; });
 $('#speed').addEventListener('input',e=>{speed=+e.target.value;$('#speedv').textContent=speed+'×';});
 
 /* ---------------- telemetry ---------------- */
@@ -558,7 +559,10 @@ document.addEventListener('keydown',e=>{ if(document.activeElement===ta||/SELECT
 /* ---------------- boot ---------------- */
 $('#learn').checked=store.get('c2c-learn')!==false; applyLearn();
 const hp=new URLSearchParams(location.hash.slice(1)); const shared=hp.get('c')?decodeShare(hp.get('c')):null;
-if(shared){ ta.value=shared.code; userLang=shared.lang; } else ta.value=sample('python');
+const draft=store.get('c2c-draft');
+if(shared){ ta.value=shared.code; userLang=shared.lang; }
+else if(draft&&typeof draft.code==='string'&&draft.code.trim()){ ta.value=draft.code; userLang=LANGS.includes(draft.lang)?draft.lang:null; }
+else ta.value=sample('python');
 updGut(); refreshLang(); renderRegs(); renderHist();
 $('#caption').innerHTML='<b>Ready.</b>Paste code or load a sample, then press <b>Run &amp; trace</b>. Use <b>Pause</b>/<b>Step</b> to walk through the CPU one instruction at a time.';
 if(hp.has('run')) setTimeout(start,500);

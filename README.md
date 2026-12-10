@@ -37,6 +37,7 @@ Paste code (language is auto-detected) and press **Run & trace** (`Ctrl/Cmd+Ente
 | **Learn mode** | plain-English narration of every stage, tuned to interpreted / JIT / native languages |
 | **Debugger controls** | Pause, **Step one instruction**, 0.25×–4× speed |
 | **Compare** | run history with bars: same algorithm in different languages, side by side; CSV export |
+| **Keeps your draft** | the code in the editor (and a manually chosen language) survives reloads; share links still take priority |
 | **Share & export** | permalink containing your code (`#c=…`), JSON report of a run |
 | **Safe by design** | see [SECURITY.md](SECURITY.md): Host/Origin/CSRF checks, secret-scrubbed env, timeouts, output caps, Docker sandbox for hosting |
 

@@ -26,7 +26,7 @@ const TIMEOUT_MS = Number(process.env.C2C_TIMEOUT_MS) || 10000;
 const MAX_CONCURRENT = Number(process.env.C2C_MAX_CONCURRENT) || (PUBLIC ? 4 : 3);
 const RATE_PER_MIN = Number(process.env.C2C_RATE_PER_MIN) || (PUBLIC ? 12 : 1000);
 const ALLOWED_HOSTS = new Set((process.env.C2C_ALLOWED_HOSTS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
-const MAX_CODE = 100000, MAX_OUT = 64 * 1024;
+const MAX_CODE = 100000, MAX_STDIN = 64 * 1024, MAX_OUT = 64 * 1024;
 const IS_MAC = process.platform === 'darwin', IS_LINUX = process.platform === 'linux';
 
 if (PUBLIC && !SANDBOXED) {
@@ -270,7 +270,7 @@ async function prepare(lang, code, dir, send) {
   }
 }
 
-async function execute(lang, code, send, aborted) {
+async function execute(lang, code, stdin, send, aborted) {
   const id = String(nextId++);
   if (!LANGS[lang]) { send({ type: 'note', text: `Unknown language "${lang}".` }); send({ type: 'exit', code: null, simulated: true }); return; }
   if (!(await hasTool(lang))) { send({ type: 'note', text: `${LANGS[lang].tool} is not installed on this machine — showing the generic pipeline only.` }); send({ type: 'exit', code: null, simulated: true }); return; }
@@ -286,7 +286,9 @@ async function execute(lang, code, send, aborted) {
 
     const w = wrapCommand(prep.cmd, prep.args);
     const t0 = process.hrtime.bigint();
-    const child = spawn(w.cmd, w.args, { cwd: dir, env: scrubbedEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    const child = spawn(w.cmd, w.args, { cwd: dir, env: scrubbedEnv(), stdio: [stdin ? 'pipe' : 'ignore', 'pipe', 'pipe'], detached: true });
+    // close after writing so reads hit end-of-input; a program that never reads just breaks the pipe
+    if (stdin) { child.stdin.on('error', () => {}); child.stdin.end(stdin); }
     const killTree = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch { /* gone */ } } };
     send({ type: 'spawn', pid: child.pid, cmd: [prep.cmd, ...prep.args].map((x) => path.basename(x)).join(' ') });
     let stderrAll = '', outBytes = 0, finished = false;
@@ -368,16 +370,17 @@ const server = http.createServer(async (req, res) => {
     if (rateLimited(ip)) { res.writeHead(429, SEC); return res.end('rate limit — slow down'); }
     if (running >= MAX_CONCURRENT) { res.writeHead(503, SEC); return res.end('server busy — try again in a few seconds'); }
     let body = '', tooBig = false;
-    req.on('data', (d) => { body += d; if (body.length > MAX_CODE + 1000) { tooBig = true; req.destroy(); } });
+    req.on('data', (d) => { body += d; if (body.length > MAX_CODE + MAX_STDIN + 1000) { tooBig = true; req.destroy(); } });
     req.on('end', async () => {
       if (tooBig) return;
-      let lang, code; try { ({ lang, code } = JSON.parse(body)); } catch { res.writeHead(400, SEC); return res.end('bad json'); }
+      let lang, code, stdin; try { ({ lang, code, stdin } = JSON.parse(body)); } catch { res.writeHead(400, SEC); return res.end('bad json'); }
       code = String(code || ''); if (code.length > MAX_CODE) { res.writeHead(413, SEC); return res.end('code too large'); }
+      stdin = String(stdin || ''); if (stdin.length > MAX_STDIN) { res.writeHead(413, SEC); return res.end('input too large'); }
       res.writeHead(200, { ...SEC, 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-cache' });
       let gone = false; res.on('close', () => (gone = true));
       const send = (o) => { if (!gone) res.write(JSON.stringify(o) + '\n'); };
       running++;
-      try { await execute(String(lang), code, send, () => gone); }
+      try { await execute(String(lang), code, stdin, send, () => gone); }
       catch (e) { send({ type: 'stderr', text: String((e && e.stack) || e) }); send({ type: 'exit', code: -1 }); }
       finally { running--; res.end(); }
     });

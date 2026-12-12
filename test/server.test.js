@@ -31,7 +31,7 @@ async function run(lang, code) {
   return res;
 }
 /** Streams /api/run, releases the gate when 'ready' arrives, collects all events. */
-function trace(lang, code) {
+function trace(lang, code, stdin) {
   return new Promise((resolve, reject) => {
     const events = [];
     const r = http.request({ host: '127.0.0.1', port, method: 'POST', path: '/api/run', headers: GOOD }, (res) => {
@@ -45,7 +45,7 @@ function trace(lang, code) {
       });
       res.on('end', () => resolve(events));
     });
-    r.on('error', reject); r.end(JSON.stringify({ lang, code }));
+    r.on('error', reject); r.end(JSON.stringify({ lang, code, stdin }));
   });
 }
 
@@ -107,6 +107,20 @@ test('timeout kills runaway programs', async (t) => {
   const info = JSON.parse((await req('GET', '/api/info')).body); if (!info.tools.python) return t.skip('no python3');
   const t0 = Date.now(); const ev = await trace('python', 'while True: pass');
   assert.ok(Date.now() - t0 < 8000); assert.ok(ev.some((e) => e.type === 'note' && /Timed out/.test(e.text)));
+});
+test('stdin is passed to the program, and reading without it hits end-of-input', async (t) => {
+  const info = JSON.parse((await req('GET', '/api/info')).body); if (!info.tools.python) return t.skip('no python3');
+  const out = (ev) => ev.filter((e) => e.type === 'stdout').map((e) => e.text).join('').trim();
+  const fed = await trace('python', 'a = input()\nb = input()\nprint(int(a) + int(b))', '40\n2\n');
+  assert.strictEqual(out(fed), '42');
+  const none = await trace('python', 'import sys\nprint(len(sys.stdin.read()))');
+  assert.strictEqual(out(none), '0'); assert.strictEqual(none.find((e) => e.type === 'exit').code, 0);
+  const unread = await trace('python', 'print("ok")', 'x'.repeat(60000)); // never read: must not break the server
+  assert.strictEqual(out(unread), 'ok');
+});
+test('oversized stdin is refused', async () => {
+  const r = await req('POST', '/api/run', { headers: GOOD, body: JSON.stringify({ lang: 'python', code: 'print(1)', stdin: 'x'.repeat(65537) }) });
+  assert.strictEqual(r.status, 413);
 });
 test('output flood is capped', async (t) => {
   const info = JSON.parse((await req('GET', '/api/info')).body); if (!info.tools.python) return t.skip('no python3');

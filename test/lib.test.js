@@ -23,6 +23,27 @@ const SNIPPETS = {
 test('detect: identifies every supported language', () => {
   for (const [lang, src] of Object.entries(SNIPPETS)) assert.strictEqual(C.detect(src), lang, `expected ${lang}`);
 });
+test('detect: short beginner snippets', () => {
+  const cases = {
+    python: ['print("hi")', 'name=input()\nprint("hi "+name)', 'n = int(input())\nprint(n*2)', 'x = 5\nfor i in range(x):\n    print(i)'],
+    javascript: ['console.log(1)', 'const a = [1,2].map(x => x*2)', 'let x = 1;\nconsole.log(x)'],
+    typescript: ['const x: number = 5\nconsole.log(x)'],
+    c: ['int main(){return 0;}'],
+    cpp: ['#include <iostream>\nint main(){std::cout<<1;}'],
+    rust: ['fn main(){println!("x");}'],
+    go: ['package main\nfunc main(){}'],
+    java: ['public class Main{public static void main(String[] a){System.out.println(1);}}'],
+    ruby: ['puts 1', 'name = gets.chomp\nputs "hi #{name}"'],
+    php: ['<?php echo 1;', '$x = 2;\necho $x;'],
+    perl: ['my $x = <STDIN>;\nprint $x;'],
+    lua: ['for i=1,3 do print(i) end', 'local x = io.read()\nprint(x)'],
+    bash: ['echo hi', 'echo "hello world"', 'read name\necho "hi $name"'],
+    swift: ['let n = Int(readLine()!)!\nprint(n*2)', 'let x = 5\nprint(x)'],
+    fortran: ['program main\n print *, 1\nend program main'],
+  };
+  assert.deepStrictEqual(Object.keys(cases).sort(), [...C.LANGS].sort());
+  for (const [lang, list] of Object.entries(cases)) for (const src of list) assert.strictEqual(C.detect(src), lang, `${lang}: ${JSON.stringify(src)}`);
+});
 test('detect: empty / gibberish returns null', () => {
   assert.strictEqual(C.detect(''), null);
   assert.strictEqual(C.detect('   \n  '), null);

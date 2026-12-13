@@ -34,7 +34,7 @@
 
   /* ---------------- language detection ---------------- */
   const RULES = {
-    python: [[/^\s*def\s+\w+\(.*\)\s*(->.*)?:/m, 5], [/^\s*(import|from)\s+\w+/m, 2], [/\bprint\(/, 1], [/:\s*$/m, 1], [/\brange\(/, 2], [/\belif\b|\bNone\b|\bTrue\b|\bself\b/, 2], [/f"[^"]*\{/, 2]],
+    python: [[/^\s*def\s+\w+\(.*\)\s*(->.*)?:/m, 5], [/^\s*(import|from)\s+\w+/m, 2], [/\bprint\(/, 1], [/:\s*$/m, 1], [/\brange\(/, 2], [/^\s*print\(/m, 1], [/\binput\(\s*[)"']/, 2], [/\belif\b|\bNone\b|\bTrue\b|\bself\b/, 2], [/f"[^"]*\{/, 2]],
     javascript: [[/\b(const|let|var)\s+\w+/, 3], [/=>/, 2], [/console\.log/, 5], [/\bfunction\b/, 2], [/require\(|import .* from/, 2], [/===/, 2]],
     typescript: [[/:\s*(string|number|boolean|void|any|unknown)\b/, 4], [/\binterface\s+\w+\s*\{/, 5], [/\bas\s+(string|number|const|any)\b/, 3], [/\btype\s+\w+\s*=/, 4], [/<\w+(\[\])?>\(/, 1]],
     c: [[/#include\s*<std(io|lib)\.h>/, 5], [/\bint\s+main\s*\(/, 3], [/\bprintf\s*\(/, 3], [/\b(malloc|free|sizeof)\b/, 2]],
@@ -43,12 +43,12 @@
     go: [[/^package\s+main/m, 6], [/\bfunc\s+main\s*\(\)/, 5], [/\bfmt\.Print/, 4], [/:=/, 2], [/\bimport\s+\(/, 2]],
     java: [[/public\s+static\s+void\s+main/, 7], [/System\.out\.print/, 5], [/\bpublic\s+class\b/, 3], [/\bString\[\]/, 2]],
     ruby: [[/\bputs\b/, 3], [/^\s*end\s*$/m, 4], [/\.each\s+do\s*\|/, 4], [/\.times\s*\{/, 4], [/@\w+/, 1], [/%w\[/, 3]],
-    php: [[/<\?php/, 9], [/\$\w+\s*=/, 3], [/\becho\b/, 3]],
+    php: [[/<\?php/, 9], [/^\s*\$\w+\s*=[^\n]*;\s*$/m, 3], [/^\s*echo\b[^\n]*;\s*$/m, 3]],   // a bare echo is shell
     perl: [[/^use\s+strict/m, 6], [/\bmy\s+[$@%]\w+/, 5], [/^\s*sub\s+\w+\s*\{/m, 4], [/\bprint\s+".*\\n"/, 2], [/=~/, 3]],
-    lua: [[/\blocal\s+\w+\s*=/, 4], [/\bfunction\s+\w+\s*\(.*\)\s*$/m, 2], [/\bthen\s*$/m, 2], [/\bend\s*$/m, 1], [/\bipairs\(|\bpairs\(/, 4], [/\.\.\s*["'\w]/, 2]],
-    swift: [[/\bimport\s+(Foundation|SwiftUI)\b/, 6], [/\bfunc\s+\w+\(.*\)\s*(->\s*\w+\s*)?\{/, 4], [/\b(let|var)\s+\w+\s*:\s*\[?\w+\]?\s*=/, 4], [/\bguard\b|\bif let\b|\bstruct\s+\w+\s*\{/, 3], [/\bprint\("[^"]*\\\(/, 4]],
+    lua: [[/\blocal\s+\w+\s*=/, 4], [/\bfunction\s+\w+\s*\(.*\)\s*$/m, 2], [/\bthen\s*$/m, 2], [/\bend\s*$/m, 1], [/\bipairs\(|\bpairs\(/, 4], [/\.\.\s*["'\w]/, 2], [/\bfor\s+\w+\s*=[^\n]*\bdo\b[^\n]*\bend\b/, 4], [/\bio\.(read|write)\(/, 4]],
+    swift: [[/\bimport\s+(Foundation|SwiftUI)\b/, 6], [/\bfunc\s+\w+\(.*\)\s*(->\s*\w+\s*)?\{/, 4], [/\b(let|var)\s+\w+\s*:\s*\[?\w+\]?\s*=/, 4], [/\bguard\b|\bif let\b|\bstruct\s+\w+\s*\{/, 3], [/\bprint\("[^"]*\\\(/, 4], [/\breadLine\(\)/, 6], [/^\s*let\s+\w+\s*=[^;\n]*$[\s\S]*^\s*print\(/m, 4]],
     fortran: [[/^\s*program\s+\w+/im, 8], [/\bimplicit\s+none\b/i, 8], [/^\s*end\s+(program|do|if|subroutine|function)\b/im, 5], [/\binteger\s*(\(.*\))?\s*::/i, 6], [/\bprint\s*\*\s*,/i, 6], [/\bdo\s+\w+\s*=\s*\d+\s*,/i, 4]],
-    bash: [[/^#!.*\b(ba|z)?sh\b/, 9], [/\becho\b/, 2], [/\$\{?\w+\}?/, 1], [/\bfi\b|\bdone\b|\bthen\b/, 3]],
+    bash: [[/^#!.*\b(ba|z)?sh\b/, 9], [/\becho\b/, 2], [/\$\{?\w+\}?/, 1], [/\bfi\b|\bdone\b|\bthen\b/, 3], [/^\s*read\s+(-\w+\s+("[^"\n]*"\s+)?)?[A-Za-z_]\w*\s*$/m, 2]],
   };
   function scores(src) {
     const out = {};

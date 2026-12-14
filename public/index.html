@@ -571,7 +571,9 @@ else if(draft&&typeof draft.code==='string'&&draft.code.trim()){ ta.value=draft.
 else ta.value=sample('python');
 updGut(); refreshLang(); renderRegs(); renderHist();
 $('#caption').innerHTML='<b>Ready.</b>Paste code or load a sample, then press <b>Run &amp; trace</b>. Use <b>Pause</b>/<b>Step</b> to walk through the CPU one instruction at a time.';
-if(hp.has('run')) setTimeout(start,500);
+/* Never run code that arrived in a link: any web page can link here, and in local mode it would run as you. */
+if(shared) $('#caption').innerHTML='<b>Shared code.</b>Read it first, then press <b>Run &amp; trace</b>. Running it executes it on the server.';
+else if(hp.has('run')) setTimeout(start,500);
 </script>
 </body>
 </html>

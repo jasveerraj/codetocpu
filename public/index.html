@@ -555,7 +555,7 @@ $('#run').onclick=start;
 $('#pause').onclick=()=>{ paused=!paused; updPause(); };
 $('#step').onclick=()=>{ paused=true; stepReq=true; updPause(); };
 $('#export').onclick=()=>{ if(!lastReport){ setStatus('run something first, then export',false); return; } download('code-to-cpu-run.json','application/json',JSON.stringify(lastReport,null,2)); };
-$('#share').onclick=async()=>{ const h='#c='+encodeShare(ta.value,userLang||curLang), u=location.origin+location.pathname+h; history.replaceState(null,'',h);
+$('#share').onclick=async()=>{ const h='#c='+encodeShare(ta.value,userLang||curLang,$('#stdin').value), u=location.origin+location.pathname+h; history.replaceState(null,'',h);
   try{ await navigator.clipboard.writeText(u); setStatus('share link copied to clipboard',false); }catch{ prompt('Copy this link:',u); } };
 $('#stdin').addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();start();} });
 ta.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();start();} if(e.key==='Tab'){e.preventDefault();document.execCommand('insertText',false,'    ');} });
@@ -565,7 +565,7 @@ document.addEventListener('keydown',e=>{ if(document.activeElement===ta||/SELECT
 $('#learn').checked=store.get('c2c-learn')!==false; applyLearn();
 const hp=new URLSearchParams(location.hash.slice(1)); const shared=hp.get('c')?decodeShare(hp.get('c')):null;
 const draft=store.get('c2c-draft');
-if(shared){ ta.value=shared.code; userLang=shared.lang; }
+if(shared){ ta.value=shared.code; userLang=shared.lang; if(shared.stdin){ $('#stdin').value=shared.stdin; $('#stdinBox').open=true; } }
 else if(draft&&typeof draft.code==='string'&&draft.code.trim()){ ta.value=draft.code; userLang=LANGS.includes(draft.lang)?draft.lang:null;
   if(typeof draft.stdin==='string'&&draft.stdin){ $('#stdin').value=draft.stdin; $('#stdinBox').open=true; } }
 else ta.value=sample('python');

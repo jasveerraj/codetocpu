@@ -84,6 +84,7 @@ test('opMix counts opcodes', () => {
 });
 test('share links round-trip unicode', () => {
   const code = 'print("héllo → 世界")\n';
-  assert.deepStrictEqual(C.decodeShare(C.encodeShare(code, 'python')), { code, lang: 'python' });
+  assert.deepStrictEqual(C.decodeShare(C.encodeShare(code, 'python')), { code, lang: 'python', stdin: '' });
+  assert.deepStrictEqual(C.decodeShare(C.encodeShare(code, 'python', '3\nhé\n')), { code, lang: 'python', stdin: '3\nhé\n' });
   assert.strictEqual(C.decodeShare('%%%not-base64'), null);
 });

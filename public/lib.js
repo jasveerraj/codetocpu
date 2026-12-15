@@ -139,8 +139,9 @@
   }
 
   /* ---------------- share links ---------------- */
-  function encodeShare(code, lang) {
-    const bytes = new TextEncoder().encode(JSON.stringify({ c: code, l: lang || null }));
+  function encodeShare(code, lang, stdin) {
+    // stdin is left out when empty, which keeps links short
+    const bytes = new TextEncoder().encode(JSON.stringify(stdin ? { c: code, l: lang || null, i: stdin } : { c: code, l: lang || null }));
     let bin = ''; bytes.forEach((b) => (bin += String.fromCharCode(b)));
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
@@ -149,7 +150,7 @@
       const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
       const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
       const o = JSON.parse(new TextDecoder().decode(bytes));
-      return typeof o.c === 'string' ? { code: o.c, lang: LN[o.l] ? o.l : null } : null;
+      return typeof o.c === 'string' ? { code: o.c, lang: LN[o.l] ? o.l : null, stdin: typeof o.i === 'string' ? o.i.slice(0, 65536) : '' } : null;
     } catch { return null; }
   }
 

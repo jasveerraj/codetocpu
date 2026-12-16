@@ -556,7 +556,9 @@ $('#pause').onclick=()=>{ paused=!paused; updPause(); };
 $('#step').onclick=()=>{ paused=true; stepReq=true; updPause(); };
 $('#export').onclick=()=>{ if(!lastReport){ setStatus('run something first, then export',false); return; } download('code-to-cpu-run.json','application/json',JSON.stringify(lastReport,null,2)); };
 $('#share').onclick=async()=>{ const h='#c='+encodeShare(ta.value,userLang||curLang,$('#stdin').value), u=location.origin+location.pathname+h; history.replaceState(null,'',h);
-  try{ await navigator.clipboard.writeText(u); setStatus('share link copied to clipboard',false); }catch{ prompt('Copy this link:',u); } };
+  /* say so when the link carries the input, which may hold something private */
+  const withInput=$('#stdin').value?' — it includes your stdin input':'';
+  try{ await navigator.clipboard.writeText(u); setStatus('share link copied to clipboard'+withInput,false); }catch{ prompt('Copy this link'+withInput+':',u); } };
 $('#stdin').addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();start();} });
 ta.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();start();} if(e.key==='Tab'){e.preventDefault();document.execCommand('insertText',false,'    ');} });
 document.addEventListener('keydown',e=>{ if(document.activeElement===ta||/SELECT|INPUT|TEXTAREA|SUMMARY/.test(document.activeElement.tagName)) return; if(e.key===' '&&!$('#pause').disabled){e.preventDefault();$('#pause').click();} if(e.key==='.'&&!$('#step').disabled) $('#step').click(); });

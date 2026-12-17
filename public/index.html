@@ -134,8 +134,8 @@ td .b{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--cyan),
   html,body{overflow:auto;height:auto}body{display:block}main{display:block}.left{display:block}
   .panel{margin-bottom:10px}.ed{height:260px}.flow,.histv{max-height:none}.mx{overflow:visible}
 }
-/* phones: the CPU core stacks, or the memory levels run off the edge */
-@media (max-width:600px){ .cpu{grid-template-columns:minmax(0,1fr)} .cpu>*{min-width:0} }
+/* phones: two-column panels stack, or their right half runs off the edge */
+@media (max-width:600px){ .cpu{grid-template-columns:minmax(0,1fr)} .cpu>*{min-width:0} .two{grid-template-columns:minmax(0,1fr)} .two>*{min-width:0} }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>

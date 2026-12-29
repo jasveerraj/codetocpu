@@ -562,7 +562,9 @@ $('#share').onclick=async()=>{ const h='#c='+encodeShare(ta.value,userLang||curL
   const withInput=$('#stdin').value?' — it includes your stdin input':'';
   try{ await navigator.clipboard.writeText(u); setStatus('share link copied to clipboard'+withInput,false); }catch{ prompt('Copy this link'+withInput+':',u); } };
 $('#stdin').addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();start();} });
-ta.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();start();} if(e.key==='Tab'){e.preventDefault();document.execCommand('insertText',false,'    ');} });
+ta.addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();start();} if(e.key==='Escape'){tabFree=true;return;} if(e.key==='Tab'&&!e.shiftKey&&!tabFree){e.preventDefault();document.execCommand('insertText',false,'    ');} tabFree=false; });
+/* keyboard users: Esc then Tab leaves the editor instead of inserting spaces */
+let tabFree=false;
 document.addEventListener('keydown',e=>{ if(document.activeElement===ta||/SELECT|INPUT|TEXTAREA|SUMMARY/.test(document.activeElement.tagName)) return; if(e.key===' '&&!$('#pause').disabled){e.preventDefault();$('#pause').click();} if(e.key==='.'&&!$('#step').disabled) $('#step').click(); });
 
 /* ---------------- boot ---------------- */

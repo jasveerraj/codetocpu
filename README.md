@@ -25,7 +25,7 @@ node server.js          # Node ≥ 20 — nothing to install
 # open http://127.0.0.1:4317
 ```
 
-Paste code (language is auto-detected) and press **Run & trace** (`Ctrl/Cmd+Enter`).
+Paste code (language is auto-detected) and press **Run & trace** (`Ctrl/Cmd+Enter`). `Tab` indents in the editor; press `Esc` first to move on to the next control with the keyboard.
 
 ## Features
 

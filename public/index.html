@@ -183,6 +183,7 @@ td .b{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--cyan),
     <div class="caption on" id="caption"></div>
     <div class="flow" id="flow"></div>
     <div class="histv" id="histv"></div>
+    <div id="announce" role="status" aria-live="polite" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden"></div>
     <div class="foot"><span id="status"><span class="clock"></span>idle</span><span class="sp"></span>
       <span>real: tokens · bytecode/asm · stdout · CPU/RSS · counters</span><span style="color:var(--amb)">illustrative: registers · cache hits</span></div>
   </section>
@@ -409,7 +410,7 @@ const fmt=n=>n==null?'—':n>=1e9?(n/1e9).toFixed(2)+'G':n>=1e6?(n/1e6).toFixed(
 
 /* ---------------- run orchestration ---------------- */
 let runId=0, S=null, abortCtl=null, lastReport=null;
-function setStatus(t,spin=true){ $('#status').innerHTML=(spin?'<span class="clock"></span>':'')+t; }
+function setStatus(t,spin=true){ $('#status').innerHTML=(spin?'<span class="clock"></span>':'')+t; if(!spin) $('#announce').textContent=t.replace(/<[^>]*>/g,''); } /* screen readers hear only final messages, not every tick */
 function resetUI(){
   ['tokens','ast','ir','sys','con','mix'].forEach(i=>$('#'+i).innerHTML=''); $('#srcInfo').textContent='—'; $('#srcProg').style.width='0'; $('#tokInfo').textContent=''; $('#irLabel').textContent='';
   STAGES.forEach(([k])=>stageEl(k).classList.remove('active','done','err')); $$('.link').forEach(l=>l.classList.remove('on')); moveHl(0);

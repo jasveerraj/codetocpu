@@ -20,7 +20,7 @@ function startServer(env = {}) {
 function req(method, p, { headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
     const r = http.request({ host: '127.0.0.1', port, method, path: p, headers }, (res) => {
-      let buf = ''; res.on('data', (d) => (buf += d)); res.on('end', () => resolve({ status: res.statusCode, body: buf }));
+      let buf = ''; res.on('data', (d) => (buf += d)); res.on('end', () => resolve({ status: res.statusCode, body: buf, headers: res.headers }));
     });
     r.on('error', reject); if (body) r.write(body); r.end();
   });
@@ -63,6 +63,11 @@ test('path traversal is not possible', async () => {
 test('/api/info lists tools and mode', async () => {
   const r = await req('GET', '/api/info'); const j = JSON.parse(r.body);
   assert.strictEqual(j.mode, 'local'); assert.ok('python' in j.tools);
+});
+test('security: the page may not load other sites or be framed', async () => {
+  const r = await req('GET', '/'); const csp = r.headers['content-security-policy'] || '';
+  assert.ok(/default-src 'self'/.test(csp) && /connect-src 'self'/.test(csp) && /frame-ancestors 'none'/.test(csp), csp);
+  assert.ok(!/https?:/.test(csp), 'no outside site is allowed');
 });
 test('security: foreign Host header (DNS rebinding) is rejected', async () => {
   const r = await req('GET', '/api/info', { headers: { Host: 'evil.example.com' } }); assert.strictEqual(r.status, 403);

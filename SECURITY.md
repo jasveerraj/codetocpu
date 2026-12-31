@@ -7,6 +7,7 @@ Code→CPU **executes the code you paste**. That is its purpose, and it is inher
 - Rejects requests whose `Host` header isn't `127.0.0.1:<port>`/`localhost:<port>` (DNS-rebinding defence).
 - State-changing requests need a custom `X-C2C` header and a same-origin `Origin` (CSRF defence: a malicious web page you visit
   cannot make your browser POST code to the local server).
+- Every response carries a Content-Security-Policy: the page loads nothing from other sites, talks only to its own server and cannot be put in a frame.
 - Code that arrives in a share link is only shown, never run automatically: another site could link to your local server.
 - Programs run **with your user permissions**. Only run code you trust. Environment variables that look like secrets
   (`*KEY*`, `*TOKEN*`, `*SECRET*`, `*PASSWORD*`, `*AUTH*`, `*COOKIE*`…) are removed from the child's environment.

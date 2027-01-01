@@ -437,8 +437,8 @@ function addSys(h){ const s=$('#sys'); const d=document.createElement('div'); d.
 const apiHeaders={'X-C2C':'1','Content-Type':'application/json'};
 
 async function start(){
+  const code=ta.value; if(!code.trim()){ setStatus('nothing to run — paste or type some code first',false); return; }
   const my=++runId; if(abortCtl) abortCtl.abort(); abortCtl=new AbortController();
-  const code=ta.value; if(!code.trim()) return;
   refreshLang(); const lang=curLang, env=ENV[lang];
   S={lang,code}; resetUI(); $('#run').disabled=true; $('#pause').disabled=false; $('#step').disabled=false; setStatus('starting…');
   fetch('/api/run',{method:'POST',headers:apiHeaders,body:JSON.stringify({lang,code,stdin:$('#stdin').value}),signal:abortCtl.signal}).then(async res=>{

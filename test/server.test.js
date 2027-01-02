@@ -69,6 +69,17 @@ test('security: the page may not load other sites or be framed', async () => {
   assert.ok(/default-src 'self'/.test(csp) && /connect-src 'self'/.test(csp) && /frame-ancestors 'none'/.test(csp), csp);
   assert.ok(!/https?:/.test(csp), 'no outside site is allowed');
 });
+test('a bad PORT, or a port in use, gives one clear line and exit code 1 (no stack trace)', async () => {
+  const run = (env) => new Promise((resolve) => {
+    const p = spawn('node', ['server.js'], { cwd: ROOT, env: { ...process.env, ...env } });
+    let err = ''; p.stderr.on('data', (d) => (err += d)); p.on('exit', (code) => resolve({ code, err }));
+    setTimeout(() => p.kill(), 6000);
+  });
+  const bad = await run({ PORT: 'abc' });
+  assert.strictEqual(bad.code, 1); assert.match(bad.err, /PORT must be a whole number/); assert.ok(!/\bat .*\(/.test(bad.err), bad.err);
+  const busy = await run({ PORT: String(port) });
+  assert.strictEqual(busy.code, 1); assert.match(busy.err, /already in use/); assert.ok(!/\bat .*\(/.test(busy.err), busy.err);
+});
 test('security: foreign Host header (DNS rebinding) is rejected', async () => {
   const r = await req('GET', '/api/info', { headers: { Host: 'evil.example.com' } }); assert.strictEqual(r.status, 403);
 });

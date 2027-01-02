@@ -392,6 +392,11 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (require.main === module) {
+  if (!Number.isInteger(PORT) || PORT < 0 || PORT > 65535) { console.error(`PORT must be a whole number from 0 to 65535 (got "${process.env.PORT}"). Use PORT=0 for any free port.`); process.exit(1); }
+  server.on('error', (e) => {
+    console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Stop the other program, or start this one on another port, for example: PORT=4400 node server.js` : `Could not start the server: ${e.message}`);
+    process.exit(1);
+  });
   detectCaps().then(() => server.listen(PORT, HOST, () => {
     actualPort = server.address().port;
     console.log(`Code→CPU live tracer v${VERSION} listening on http://${HOST}:${actualPort}  [${PUBLIC ? 'PUBLIC sandboxed' : 'local'} · counters: ${caps.perf ? 'perf' : caps.time || 'none'}]`);
